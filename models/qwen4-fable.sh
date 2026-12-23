@@ -22,8 +22,10 @@
 #
 # A recipe for another model sets the same three things: MODEL_FILES (what has to be on disk),
 # MODEL_ARGS (how llama loads it, with the settings its makers recommend) and model_fetch (get
-# what is missing; ./setup.sh calls it).
+# what is missing; ./setup.sh calls it). One with more than one build also sets QUANTS, the
+# builds it knows: ./web offers each of them that is on disk.
 
+QUANTS="Q8_0 Q6_K Q4_K_M IQ4_XS Q3_K_M IQ2_XS IQ2_XXS"
 QUANT="${QUANT:-Q4_K_M}"
 
 # Everything is pinned to a commit and checked against a sha256, so a later change to either
@@ -44,7 +46,7 @@ case "$QUANT" in
   Q3_K_M)  QUANT_SHA="3ebea1bd5c59baa17f451a31b018d7f7daa7c7cebb183f036390ea5eade1c327" ;;
   IQ2_XS)  QUANT_SHA="44f7736ceebc7245ad325a9150fac96203b2d034b20aaeea9fc9537aa7b1c18f" ;;
   IQ2_XXS) QUANT_SHA="7005492cfb9ce10ec23e829ee9b6f3b91759ac2a7f606e59b12179029858699b" ;;
-  *) die "unknown QUANT '$QUANT' (Q8_0, Q6_K, Q4_K_M, IQ4_XS, Q3_K_M, IQ2_XS or IQ2_XXS)" ;;
+  *) die "unknown QUANT '$QUANT' (qwen4-fable has $QUANTS)" ;;
 esac
 QUANT_FILE="Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-$QUANT.gguf"
 

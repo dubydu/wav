@@ -5,13 +5,15 @@
 // client library works the same way with the base URL http://localhost:9931/v1.
 const url = process.env.LLAMA_URL ?? 'http://localhost:9931';
 
-// The server names the model it has loaded, and every request has to name it too.
+// The server lists its models, and every request has to name one. This takes the one that is
+// loaded. A request that names another one makes the server switch to it.
 const models = await fetch(`${url}/v1/models`)
   .then((response) => response.json())
   .catch(() => {
     throw new Error(`Can't reach the model at ${url}. Start it with ./web`);
   });
-const model = models.data.find((entry) => entry.status?.value === 'loaded')?.id ?? models.data[0]?.id;
+const running = (entry) => ['loaded', 'loading'].includes(entry.status?.value);
+const model = (models.data.find(running) ?? models.data[0])?.id;
 if (!model) throw new Error(`No model is loaded at ${url}. Start it with ./web`);
 
 async function ask(messages, more = {}) {

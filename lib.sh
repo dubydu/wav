@@ -23,23 +23,25 @@ HELPERS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/wav/helpers"
 
 die() { echo "$(basename "$0"): $*" >&2; exit 1; }
 
-# load_model: sets MODEL_ARGS, the options that make llama load MODEL, and MODEL_FILES, the
-# files that have to be on disk for that.
+# load_model: sets MODEL_ARGS, the options that make llama load MODEL, MODEL_FILES, the files
+# that have to be on disk for that, and MODEL_NAME, what the browser chat calls the model.
 load_model() {
-  MODEL_ARGS=() MODEL_FILES=()
+  MODEL_ARGS=() MODEL_FILES=() QUANTS=
   if [[ -f "$ROOT/models/$MODEL.sh" ]]; then
     source "$ROOT/models/$MODEL.sh"       # a recipe: it knows its files and its settings
+    MODEL_NAME="$MODEL${QUANTS:+-$QUANT}"   # the page shows a build that ends a name as a tag
   elif [[ "$MODEL" == *.gguf ]]; then
     [[ -f "$MODEL" ]] || die "the model file $MODEL is not there"
-    MODEL_ARGS=(-m "$MODEL")
+    MODEL_ARGS=(-m "$MODEL") MODEL_NAME="$(basename "$MODEL" .gguf)"
   elif [[ "$MODEL" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)?$ ]]; then
-    MODEL_ARGS=(-hf "$MODEL")             # a Hugging Face repo: llama downloads and keeps it
+    MODEL_ARGS=(-hf "$MODEL") MODEL_NAME="$MODEL"   # a Hugging Face repo: llama downloads and keeps it
   else
     die "MODEL=$MODEL is not a name from models/, a Hugging Face repo (user/repo or user/repo:quant) or a .gguf file"
   fi
 }
 
-# llama_args: sets ARGS, what ./chat and ./web start llama with.
+# llama_args: sets SETTINGS, the options that config.env stands for, and ARGS, what ./chat
+# starts llama with: MODEL, then SETTINGS.
 llama_args() {
   [[ -x "$LLAMA" ]] || die "llama is not installed yet; run ./setup.sh"
   load_model
@@ -47,13 +49,62 @@ llama_args() {
   for file in "${MODEL_FILES[@]}"; do
     [[ -f "$file" ]] || die "$file is not there yet; ./setup.sh fetches it"
   done
-  ARGS=("${MODEL_ARGS[@]}" -c "$CTX" --reasoning-budget "$THINK_BUDGET")
+  SETTINGS=(-c "$CTX" --reasoning-budget "$THINK_BUDGET")
   # llama's DRY sampler, set to leave alone everything but a word-for-word repeat of more than
   # 64 tokens (a few lines) from the last 1024.
   if [[ "$NO_REPEATS" == on ]]; then
-    ARGS+=(--dry-multiplier 0.8 --dry-allowed-length 64 --dry-penalty-last-n 1024 --dry-sequence-breaker none)
+    SETTINGS+=(--dry-multiplier 0.8 --dry-allowed-length 64 --dry-penalty-last-n 1024 --dry-sequence-breaker none)
   fi
+  ARGS=("${MODEL_ARGS[@]}" "${SETTINGS[@]}")
   busy_gpu_note
+}
+
+# model_list: prints the models that ./web offers, as a file for llama's --models-preset. First
+# SETTINGS, for all of them. Then every build that is on disk, of every recipe in models/, and
+# MODEL if it has no recipe. llama loads MODEL as it starts. Call llama_args first.
+model_list() {
+  local first="$MODEL_NAME" recipe
+  echo "[*]"
+  preset_lines "${SETTINGS[@]}"
+  for recipe in "$ROOT"/models/*.sh; do
+    (
+      MODEL="$(basename "$recipe" .sh)" QUANT=
+      load_model                # for QUANTS, the builds that this recipe knows
+      builds=($QUANTS)
+      (( ${#builds[@]} )) || builds=("")
+      for QUANT in "${builds[@]}"; do
+        load_model
+        for file in "${MODEL_FILES[@]}"; do
+          [[ -f "$file" ]] || continue 2
+        done
+        model_entry "$first"
+      done
+    )
+  done
+  [[ -f "$ROOT/models/$MODEL.sh" ]] || model_entry "$first"
+}
+
+# model_entry <name>: one model of that file. The model called <name> is the one to load first.
+model_entry() {
+  printf '\n[%s]\n' "$MODEL_NAME"
+  preset_lines "${MODEL_ARGS[@]}"
+  [[ "$MODEL_NAME" != "$1" ]] || echo "load-on-startup = true"
+}
+
+# preset_lines <options>: llama's options as lines of that file: --temp 1.0 is "temp = 1.0".
+preset_lines() {
+  local name
+  while (( $# )); do
+    name="${1#-}"
+    name="${name#-}"
+    shift
+    if (( $# )) && [[ "$1" != -* || "$1" =~ ^-[0-9.]+$ ]]; then
+      echo "$name = $1"
+      shift
+    else
+      echo "$name = true"       # an option that takes no value
+    fi
+  done
 }
 
 # What doesn't fit on the GPU runs on the CPU, several times slower, and llama doesn't say why.

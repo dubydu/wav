@@ -1,15 +1,28 @@
 #!/usr/bin/env bash
-# The same model as a chat in the browser and as an API for your own code. This is llama.cpp's
-# own server (https://llama.app/docs/webui), started with the model and the settings from
-# config.env.
+# The models as a chat in the browser and as an API for your own code. This is llama.cpp's own
+# server (https://llama.app/docs/webui), started with the settings from config.env.
 #   ./web          then open http://localhost:9931 ; Ctrl-C here stops it
+# The page starts on the model from config.env. The model's name, beside the message box, opens
+# the list of every model build that is on disk. Picking another one stops the model that is
+# running and starts that one: one model runs at a time.
 # In the browser chat the model can read and write files, with the tools that TOOLS in config.env
 # lists, and search the web and open pages in a browser, with the helper programs that the file
 # named by MCP lists. The page asks before each use.
-# Whatever follows ./web goes to `llama serve` as it is.
+# Whatever follows ./web goes to `llama serve` as it is, and wins over config.env for every model.
 set -euo pipefail
 source "$(dirname "$(readlink -f "$0")")/lib.sh"
 llama_args
+
+# The models that the page offers, written out again at every start. --models-max 1 is what
+# keeps it to one at a time: llama stops the model that is running, waits until it is gone, and
+# only then starts the one that was picked.
+list="${XDG_DATA_HOME:-$HOME/.local/share}/wav/web-models.ini"
+mkdir -p "$(dirname "$list")"
+model_list > "$list"
+ARGS=(--models-preset "$list" --models-max 1)
+# llama's background service, if someone started it, answers on the same port.
+! "$LLAMA" service status >/dev/null 2>&1 || die "llama's background service is running and holds the port; stop it first with: llama service stop"
+
 [[ -z "$TOOLS" ]] || ARGS+=(--tools "$TOOLS")
 if [[ -n "$MCP" ]]; then
   [[ "$MCP" == /* ]] || MCP="$ROOT/$MCP"
@@ -19,10 +32,4 @@ if [[ -n "$MCP" ]]; then
   ARGS+=(--mcp-servers-config "$MCP")
 fi
 
-# `llama serve` runs the model inside a background service, and on Ctrl-C it lets go of the
-# model but leaves that service listening. So stop the service too, unless it was running
-# before this started.
-"$LLAMA" service status >/dev/null 2>&1 && was_running=yes || was_running=
-trap : INT   # Ctrl-C is for llama; this script goes on to tidy up
-"$LLAMA" serve "${ARGS[@]}" "$@" || true
-[[ -n "$was_running" ]] || "$LLAMA" service stop >/dev/null 2>&1 || true
+exec "$LLAMA" serve "${ARGS[@]}" "$@"

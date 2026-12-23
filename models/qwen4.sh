@@ -30,6 +30,7 @@
 #
 # models/qwen4-fable.sh says what a recipe has to set.
 
+QUANTS="Q8_0 Q6_K Q5_K_M Q4_K_M IQ4_XS Q3_K_XL"
 QUANT="${QUANT:-Q6_K}"
 
 # Everything is pinned to a commit and checked against a sha256, so a later change to the
@@ -46,7 +47,7 @@ case "$QUANT" in
   Q4_K_M)  BUILD=UD-Q4_K_M   TABLE=IQ4_NL  QUANT_SHA="d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433" ;;
   IQ4_XS)  BUILD=UD-IQ4_XS   TABLE=IQ4_NL  QUANT_SHA="9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832" ;;
   Q3_K_XL) BUILD=UD-Q3_K_XL  TABLE=IQ4_NL  QUANT_SHA="8f74f0d5a9dda914c5dc2046249002d529cdbb84155559514921779d68b61810" ;;
-  *) die "unknown QUANT '$QUANT' (Q8_0, Q6_K, Q5_K_M, Q4_K_M, IQ4_XS or Q3_K_XL)" ;;
+  *) die "unknown QUANT '$QUANT' (qwen4 has $QUANTS)" ;;
 esac
 case "$TABLE" in
   Q8_0)   TABLE_SHA="0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec" ;;

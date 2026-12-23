@@ -60,6 +60,11 @@ option in `llama cli --help` works: `./chat -c 8192`, `./chat --temp 0.2`,
 This is llama's own page ([what it can do](https://llama.app/docs/webui)): conversations that are
 kept, the reasoning folded away, files to attach, a preview of HTML the model writes.
 
+The page starts on the model from `config.env`. To switch, click the model's name beside the
+message box: the list has every model build that is on disk. Pick one, and llama stops the model
+that is running and then starts that one, so only one model runs at a time. A switch took 7 to
+19 seconds here.
+
 `./chat` and `./web` each load the model, and the GPU holds it once. Close one before you start
 the other.
 
@@ -135,7 +140,8 @@ nothing to install:
 node example.mjs    # one answer, an answer under instructions, an answer as JSON that follows a schema
 ```
 
-Every request names the model. `example.mjs` asks the server which one it has loaded.
+Every request names the model. `example.mjs` asks the server which one it has loaded. A request
+that names another model from the page's list makes the server switch to it, as the page does.
 
 ## Another model
 
@@ -155,11 +161,14 @@ MODEL=/path/to/a-model.gguf ./chat                   # or try a model for one ru
 `setup.sh <model>` fetches the model and writes it to `config.env`. If the fetch fails,
 `config.env` stays as it was.
 
-The settings in `config.env` apply to whichever model is set. A model that needs more than one
-file, or settings of its own, gets a recipe: a file `models/<name>.sh`. `models/qwen4-fable.sh`
-is one, and its header says what a recipe has to set. That model is two downloads (22.0 GB and
-11.5 GB), which `setup.sh` checks against their checksums and keeps in
-`~/.local/share/wav/models`.
+`MODEL` is the model that `./chat` talks to and that `./web` starts on. The list in the browser
+chat has more: every build that is on disk of every model in `models/`.
+
+The settings in `config.env` apply to whichever model is set, and in `./web` to every model in
+the list. A model that needs more than one file, or settings of its own, gets a recipe: a file
+`models/<name>.sh`. `models/qwen4-fable.sh` is one, and its header says what a recipe has to
+set. That model is two downloads (22.0 GB and 11.5 GB), which `setup.sh` checks against their
+checksums and keeps in `~/.local/share/wav/models`.
 
 `models/qwen4.sh` is the other: [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) as
 Qwen released it, the model that `qwen4-fable` was fine-tuned from. Its 6-bit build is two
