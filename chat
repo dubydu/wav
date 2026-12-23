@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
-# Talk to the model in the terminal. Starts the Ollama server when it isn't running.
-#   ./chat                          a conversation
-#   ./chat "why is the sky blue?"   one answer
-#   ./chat --help                   the options
+# Chat with the model in the terminal. This is llama.cpp's own chat (https://llama.app/docs/cli),
+# started with the model and the settings from config.env.
+#   ./chat                        a conversation
+#   ./chat -st -p "a question"    one answer, then back to the shell
+#   ./chat -rea off               answer straight away, without reasoning first
+# Whatever follows ./chat goes to `llama cli` as it is and wins over config.env. All of its
+# options: llama cli --help
 set -euo pipefail
 source "$(dirname "$(readlink -f "$0")")/lib.sh"
-command -v node >/dev/null || die "Node is not installed yet; run ./setup.sh"
-case "${1:-}" in -h|--help) ;; *) "$ROOT/server" start quiet ;; esac
-exec node "$ROOT/src/chat.ts" "$@"
+llama_args
+if [[ "$MULTILINE" == on ]]; then
+  ARGS+=(-mli)
+  # llama's own list of commands doesn't mention this.
+  if [[ -t 0 && " $* " != *" -p "* && " $* " != *" -f "* ]]; then
+    echo "Enter starts a new line. Ctrl-D sends your message." >&2
+  fi
+fi
+exec "$LLAMA" cli "${ARGS[@]}" "$@"

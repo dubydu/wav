@@ -1,8 +1,10 @@
 # wav
 
-Chat with a model that runs on this machine, from the terminal and from code.
-[Ollama](https://ollama.com) runs the model. The code is TypeScript on Node and needs no packages
-to run.
+Chat with a model that runs on this machine: in the terminal, in the browser, and from code.
+
+The chat, the browser page and the API are all [llama](https://llama.app), llama.cpp's own
+command. This project is the model, its settings, and three short scripts that start llama with
+them.
 
 The model is one setting. It starts out as `qwen4-fable`; another model is one command away, see
 [Another model](#another-model).
@@ -10,140 +12,194 @@ The model is one setting. It starts out as `qwen4-fable`; another model is one c
 ## Start
 
 ```bash
-./setup.sh    # once: installs Ollama and Node if they are missing, and fetches the model
+./setup.sh    # once: installs llama if it is missing, fetches the model, installs the web helpers
 ./chat        # a conversation in the terminal
 ```
 
-`setup.sh` needs no sudo. It puts Ollama in `~/.local/ollama`, Node in `~/.local/node`, and links
-`ollama`, `node`, `npm` and `npx` into `~/.local/bin`. What is already installed is left alone.
+`setup.sh` needs no sudo. It installs llama with llama's own installer, which puts the one
+program in `~/.local/bin/llama`. `llama update` gets a newer version later. The two helper
+programs for [web search and a browser](#web-search-and-a-browser) go to
+`~/.local/share/wav/helpers`; they need Python 3 and Node.
 
-## Chat
+## Chat in the terminal
 
 ```bash
-./chat                           # a conversation
-./chat "why is the sky blue?"    # one answer
-echo "why is the sky blue?" | ./chat    # the same, from a pipe
+./chat                        # a conversation
+./chat -st -p "a question"    # one answer, then back to the shell
+./chat -st -f prompt.txt      # the same, with the question in a file
+./chat -rea off               # answer straight away, without reasoning first
 ```
 
-| Option | What it does |
+In a conversation:
+
+| Key or command | What it does |
 |---|---|
-| `-m, --model <name>` | another model than `MODEL` in `config.env`, for this run |
-| `-s, --system <text>` | instructions the model follows for the whole conversation |
-| `--no-think` | answer straight away, without reasoning first |
-| `--stream` | print the answer while it is being written, not when it is complete |
-| `--show-thinking` | print the model's reasoning as well |
+| Enter | starts a new line in your message |
+| Ctrl-D | sends your message; on an empty line it leaves the chat |
+| Ctrl-C | stops the answer that is being written; at the prompt it leaves the chat |
+| `/clear` | forgets the conversation so far |
+| `/regen` | answers the last message again |
+| `/read <file>` | adds a text file to your message |
+| `/exit` | leaves the chat |
 
-In a conversation, `/new` starts over, `/bye` or Ctrl-D leaves, and Ctrl-C stops an answer that is
-being worked on.
+A command is sent like a message, with Ctrl-D.
 
-- **One answer, when it is ready.** While the model works, one line says what it is doing
-  (`thinking… 12s`, then `writing… 240 words`). The answer is printed when it is complete; the
-  reasoning is never printed unless you ask for it.
-- **A pasted text is one message**, however many lines it has. What you type while the model is
-  working is ignored.
-- **A stuck model is stopped.** A local model sometimes starts repeating the same few lines and
-  would go on until its context is full, which takes minutes. The chat notices, stops it, and
-  ends the answer where the repetition began. From code, `chat()` does the same and sets
-  `reply.repeated`; `allowRepeats: true` turns that off.
+The model's reasoning is printed between `[Start thinking]` and `[End thinking]`, and the answer
+follows it.
 
-The answer goes to stdout and everything else to stderr, so `./chat "..." > file` saves the
-answer alone.
+Whatever comes after `./chat` goes to `llama cli` unchanged and wins over `config.env`, so every
+option in `llama cli --help` works: `./chat -c 8192`, `./chat --temp 0.2`,
+`./chat --reasoning-effort low`, `./chat -sys "Answer in French."`.
+
+## Chat in the browser
+
+```bash
+./web    # then open http://localhost:9931 ; Ctrl-C stops it
+```
+
+This is llama's own page ([what it can do](https://llama.app/docs/webui)): conversations that are
+kept, the reasoning folded away, files to attach, a preview of HTML the model writes.
+
+`./chat` and `./web` each load the model, and the GPU holds it once. Close one before you start
+the other.
+
+### Files and folders
+
+In the browser chat the model can read, search, create and change files on this machine. The
+terminal chat can't: there, `/read <file>` puts a file into the conversation, and that is all.
+
+1. Under the message box, click **Set working directory** and pick a folder, for example
+   `Downloads`.
+2. Ask for what you want, for example "save that page as ocean.html".
+3. The page asks **Allow use of write_file?** Click **Allow once**. The file is then in the
+   folder you picked.
+
+Next to the model's name, **Auto** sets how often it asks: before each tool call unless you
+chose "always allow" for that tool, before every call, or never ("Bypass permissions").
+
+The folder you pick is where the model works, but it is not a fence: with these tools it can
+name any file you can reach, so read what it asks for before you allow it. Which tools it gets
+is `TOOLS` in `config.env`. `exec_shell_command`, which runs any command as you, is left out;
+an empty `TOOLS=` turns them all off. The server listens on this machine only and refuses
+requests that come from other websites.
+
+### Web search and a browser
+
+In the browser chat the model can also search the web and open pages in a browser, so it can
+look something up, or load a page it wrote and read the errors itself. Ask in plain words:
+"search the web for ...", "open ocean.html from Downloads in the browser and tell me what the
+console says".
+
+llama gets such extra tools from helper programs, called MCP servers, that it starts itself.
+`mcp.json` lists two, and `./setup.sh` installs them:
+
+| Helper | What the model gets | Where it is from |
+|---|---|---|
+| `duckduckgo` | search DuckDuckGo, and read a web page as plain text | `duckduckgo-mcp-server` on PyPI; no account or key |
+| `playwright` | a browser window of its own: open a page or a local file, click, type, read the page and its console | `@playwright/mcp` on npm, by Microsoft |
+
+The browser is Google Chrome when it is installed, and otherwise the Chromium that Ubuntu
+installs with snap. Either way it runs with a profile of its own, so the model is not signed in
+anywhere you are. Its window opens the first time the model uses it; add `--headless` after
+`--allow-unrestricted-file-access` in `mcp.json` to keep it out of sight.
+
+Things to know:
+
+- **A web page can talk the model into things.** What a search or a page returns goes straight
+  to the model, and text on a page can be written as instructions for it. With the file tools on
+  as well, that could end in a private file being read and sent out through the browser. Keep
+  the permission mode on **Auto** while the model is on the web, and read what it asks to do.
+- **One browser tool runs code on this machine.** `browser_run_code_unsafe` runs any script the
+  model writes, the same as a shell command. Click **+** beside the message box, then **Tools**:
+  each helper has a switch, and the arrow beside its name opens the list of its tools. Turn that
+  one off unless you want it.
+- **They take room.** The browser helper alone describes 25 tools to the model, roughly 6,000
+  tokens of the context (`CTX`) before the conversation starts, and a big web page read through
+  the browser takes far more. For reading, the search helper's page reader is much lighter.
+  Switch off what you don't use under **+**, **Tools**, or drop a helper from `mcp.json`.
+- **Which browser.** The helper finds Google Chrome by itself. Without Chrome, `mcp.json`
+  points it at snap's Chromium (`/snap/bin/chromium`), which can only keep its profile under
+  `~/snap/chromium`. For any other browser, change those two options.
+
+`mcp.json` is in the format that Cursor and other apps use, so a helper's own instructions
+("add this to your MCP config") work here as they are. An empty `MCP=` in `config.env` turns
+the helpers off. A newer version of a helper: change its number in `setup.sh` and run it again.
+
+## From code
+
+While `./web` runs, the model answers at `http://localhost:9931/v1` in the OpenAI format, so an
+OpenAI client library works with that base URL. `example.mjs` does it with plain HTTP and
+nothing to install:
+
+```bash
+node example.mjs    # one answer, an answer under instructions, an answer as JSON that follows a schema
+```
+
+Every request names the model. `example.mjs` asks the server which one it has loaded.
 
 ## Another model
 
 ```bash
-./setup.sh gemma3:12b     # fetch it and make it the project's model
-./chat -m gemma3:12b      # or try a model for one run, without switching
+./setup.sh Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M    # fetch it (a small one, 0.4 GB) and make it the project's model
+MODEL=/path/to/a-model.gguf ./chat                   # or try a model for one run, without switching
 ```
 
-`setup.sh <name>` fetches the model if Ollama doesn't have it, then writes its name to `MODEL` in
-`config.env`. The name is one from [ollama.com/library](https://ollama.com/library), or
-`hf.co/<user>/<repo>:<quant>` for a GGUF file on Hugging Face.
+`MODEL` in `config.env` is one of:
 
-Nothing in `src/` is written for one model:
+| `MODEL` | Meaning |
+|---|---|
+| a name from `models/` | a model with a recipe here, such as `qwen4-fable` |
+| `user/repo` or `user/repo:quant` | a [Hugging Face repo of GGUF files](https://huggingface.co/models?library=gguf); llama downloads it into the Hugging Face cache (`llama cli -cl` lists what is there) |
+| the full path of a `.gguf` file | that file |
 
-- **Reasoning:** Ollama says whether a model can reason before it answers. Only such a model is
-  asked to, so `THINK=true` is harmless for the others.
-- **`<think>` tags:** a model that writes its reasoning into the answer itself, between `<think>`
-  tags, gets it separated out here.
-- **Context size:** `NUM_CTX` applies to whatever model is set. A bigger model may need a smaller
-  value to fit the GPU.
+`setup.sh <model>` fetches the model and writes it to `config.env`. If the fetch fails,
+`config.env` stays as it was.
 
-A model that needs more than a pull gets a recipe: a script `models/<name>.sh`, which `setup.sh`
-runs instead of pulling. `models/qwen4-fable.sh` is one (that model is two downloads that have to
-be joined), and its header says what a recipe has to do.
-
-`ollama list` shows the models on this machine, and `ollama rm <name>` deletes one.
-
-## From code
-
-```ts
-import { ask, chat } from './src/llm.ts';
-
-const answer = await ask('In one sentence: what is a WAV file?');
-
-const reply = await chat([{ role: 'user', content: 'Count to five.' }], {
-  onPiece: (piece) => process.stdout.write(piece.text), // each bit as it arrives
-});
-```
-
-`src/example.ts` shows three uses: one answer, an answer as it is written, and an answer as JSON
-that follows a schema. Run it with `npm run example`. `chat()` also takes `model`, `think`,
-`temperature`, `maxTokens`, `tools` and `signal`; `src/llm.ts` lists them.
-
-From another language, call Ollama directly at `http://127.0.0.1:11434`: its own API is
-`POST /api/chat`, and `/v1/chat/completions` speaks the OpenAI format for libraries that expect it.
+The settings in `config.env` apply to whichever model is set. A model that needs more than one
+file, or settings of its own, gets a recipe: a file `models/<name>.sh`. `models/qwen4-fable.sh`
+is one, and its header says what a recipe has to set. That model is two downloads (22.0 GB and
+11.5 GB), which `setup.sh` checks against their checksums and keeps in
+`~/.local/share/wav/models`.
 
 ## Settings
 
-All in `config.env`. A variable set in the environment wins, for example `MODEL=gemma3:12b ./chat`.
+All in `config.env`. A variable set in the environment wins, for example `CTX=8192 ./chat`.
 
 | Variable | Starts as | What it is |
 |---|---|---|
-| `MODEL` | `qwen4-fable` | the model, by its name in Ollama |
-| `NUM_CTX` | `16384` | how much text the model keeps in mind at once, in tokens (about 3 characters each) |
-| `THINK` | `true` | let a model that can reason do so before it answers |
-| `OLLAMA_ADDR` | `127.0.0.1:11434` | where the Ollama server listens |
+| `MODEL` | `qwen4-fable` | the model, see above |
+| `CTX` | `131072` | how much text the model keeps in mind at once, in tokens (about 3 characters each): the conversation so far plus the answer it is writing. A bigger value takes more memory, and on a GPU the model already fills, answers get slower |
+| `THINK_BUDGET` | `8192` | the most tokens the model may spend reasoning before it has to start its answer; `-1` is no limit, `0` is no reasoning |
+| `NO_REPEATS` | `on` | keep the model from writing the same lines over and over |
+| `MULTILINE` | `on` | in `./chat`, Enter starts a new line and Ctrl-D sends; with `off`, Enter sends |
+| `TOOLS` | the five file tools | in `./web`, what the model may do with files: read, search, create, change; empty for none |
+| `MCP` | `mcp.json` | in `./web`, the file that lists the helper programs for web search and the browser; empty for none |
 
-## The model server
+`THINK_BUDGET` and `NO_REPEATS` are there because a local model sometimes goes in circles: it
+repeats the same few lines, in its reasoning or in its answer, until its context is full, which
+takes minutes. The budget ends reasoning that runs on. `NO_REPEATS` makes a word-for-word repeat
+of the last few lines less likely the longer it runs, and leaves everything else alone; turn it
+off for a task that is meant to repeat, such as "print this line 200 times". Neither makes the
+model more capable. When an answer goes wrong anyway, Ctrl-C stops it, and `/regen` tries again.
 
-```bash
-./server status    # is it running, and which model is loaded
-./server stop      # stop it and free the GPU
-./server start
-```
+`MULTILINE=on` is what makes a pasted text of many lines one message. With `off`, llama sends a
+pasted text line by line, each line as a message of its own.
 
-`./chat` and `npm run example` start the server when it isn't running, and it stays up afterwards.
-A model stays loaded for 30 minutes after its last answer; `qwen4-fable` holds about 13 GB of GPU
-memory while it is.
+## The GPU
 
-If an Ollama server is already running on the machine, started by another project or as a system
-service, this project uses that one and `./server stop` leaves it alone. Two projects that share a
-model should also share `NUM_CTX`: with different values Ollama reloads the model every time they
-take turns.
-
-## Checks
-
-```bash
-npm test             # the client and the settings, without Ollama
-npm run typecheck
-```
+`qwen4-fable` takes about 15 GB of GPU memory while `./chat` or `./web` runs, and gives it back
+when they stop. If another program holds the GPU at that moment (an Ollama server with a model
+loaded, for example), llama puts what doesn't fit on the CPU and answers several times slower.
+`./chat` and `./web` print a note when they see that. `nvidia-smi` shows who holds the memory.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `config.env` | the settings |
-| `setup.sh` | installs Ollama and Node, fetches a model |
-| `server`, `chat` | the commands above |
-| `lib.sh` | what the shell scripts share: the settings and the download helper |
-| `models/` | recipes for models that need more than a pull |
-| `src/llm.ts` | the client: `chat()`, `ask()`, `capabilities()` |
-| `src/chat.ts` | the terminal chat |
-| `src/config.ts` | reads `config.env` |
-| `src/example.ts` | calling the model from code |
-| `test/` | tests for the client and the settings |
-| `logs/`, `run/` | the server's log and process id, when it was started from here |
-
-Packages installed with `npm install -g` land in `~/.local/node/current`; add
-`~/.local/node/current/bin` to your `PATH` if you want their commands.
+| `setup.sh` | installs llama, fetches a model, installs the helper programs |
+| `chat`, `web` | start llama's terminal chat and llama's server with the settings |
+| `lib.sh` | what the scripts share: reading the settings, and the options llama is started with |
+| `models/` | recipes for models that need more than a name |
+| `mcp.json` | the helper programs that give the model web search and a browser in `./web` |
+| `example.mjs` | calling the model from code |

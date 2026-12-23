@@ -1,37 +1,33 @@
-#!/usr/bin/env bash
-# Recipe for qwen4-fable: ./setup.sh runs this when the model is not in Ollama yet.
-#   ./setup.sh qwen4-fable
-#   QUANT=IQ2_XS ./setup.sh qwen4-fable    another build, see the table below
+# Recipe for qwen4-fable. lib.sh reads this when MODEL=qwen4-fable.
 #
 # The model is https://huggingface.co/banyohavlusu23/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
-# (Qwen4-35B-A3B fine-tuned on coding and debugging traces). `ollama pull hf.co/...` can't load
-# it: Qwen4-35B-A3B keeps a big embedding table (the "engram" table) that these GGUF files leave
-# out, and Ollama can't take it from a second file. So this downloads a build and the table,
-# joins them into one split GGUF with the model repo's make_ollama.py (it rewrites the headers
-# only) and imports the pair with `ollama create`.
+# (Qwen4-35B-A3B fine-tuned on coding and debugging traces). It is two files: a build of the
+# model, and the big embedding table of Qwen4-35B-A3B (the "engram" table) that every build
+# leaves out. llama takes the table with --ple.
 #
-#   QUANT     download   the model card suggests it for
-#   Q4_K_M    22.0 GB    24 GB GPU
-#   IQ4_XS    19.7 GB    20 GB GPU
-#   Q3_K_M    17.4 GB    16 GB GPU (default)
-#   IQ2_XS    14.7 GB    12-16 GB GPU
-#   IQ2_XXS   13.7 GB    12-16 GB GPU
-# Every build also needs the 11.5 GB engram table. Whatever doesn't fit on the GPU runs from
-# system RAM, slower. The import needs about three times the download in free disk space for a
-# while; the downloads are deleted at the end (KEEP_DOWNLOADS=1 keeps them).
+#   QUANT     download
+#   Q4_K_M    22.0 GB    the default here
+#   IQ4_XS    19.7 GB
+#   Q3_K_M    17.4 GB
+#   IQ2_XS    14.7 GB
+#   IQ2_XXS   13.7 GB
+# Every build also needs the 11.5 GB engram table. What doesn't fit on the GPU runs from system
+# RAM, slower. For another build, add a line such as QUANT=IQ4_XS to config.env and run
+# ./setup.sh.
 #
-# A recipe for another model follows the same contract: the Ollama server is running at
-# OLLAMA_ADDR, and the recipe ends with the model in Ollama under the name MODEL_NAME.
-set -euo pipefail
-source "$(dirname "$(readlink -f "$0")")/../lib.sh"
+# Why Q4_K_M: the model card suggests Q3_K_M for a 16 GB GPU, and it is faster there (about 75
+# tokens a second against 55). But on a long coding answer Q3_K_M failed in 7 of 8 runs,
+# whatever the settings: it went in circles until it was cut off, or wrote gibberish. Q4_K_M
+# did neither in 2 runs (2026-12-22, RTX 5060 Ti 16 GB). The smaller builds were not tried.
+#
+# A recipe for another model sets the same three things: MODEL_FILES (what has to be on disk),
+# MODEL_ARGS (how llama loads it, with the settings its makers recommend) and model_fetch (get
+# what is missing; ./setup.sh calls it).
 
-QUANT="${QUANT:-Q3_K_M}"
-MODEL_NAME="${MODEL_NAME:-qwen4-fable}"
-CACHE="$DOWNLOADS/qwen4-fable"
-OLLAMA_MIN="0.40.21"   # the first Ollama that reads Qwen4
+QUANT="${QUANT:-Q4_K_M}"
 
 # Everything is pinned to a commit and checked against a sha256, so a later change to either
-# Hugging Face repo can't alter what gets imported, or the script that is run here.
+# Hugging Face repo can't alter what gets loaded.
 HF="https://huggingface.co"
 MODEL_REPO="banyohavlusu23/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF"
 MODEL_REV="bc7cb792152134294667bfa476e4144360b59ab1"
@@ -39,7 +35,6 @@ ENGRAM_REPO="unsloth/Qwen4-35B-A3B-GGUF"
 ENGRAM_REV="3260a77d6f04ad2a5b227b1915b6a1d148140fad"
 ENGRAM_FILE="Qwen4-35B-A3B-engram-IQ4_NL.gguf_file"
 ENGRAM_SHA="da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
-PAIR_SCRIPT_SHA="1b02b6d788ef7d314d6583f4f533befa94fd5452909dbd2b58d43e81ec571dd9"
 
 case "$QUANT" in
   Q8_0)    QUANT_SHA="ea0c8acee4956d221c2f203792110028f823dcc4d6adf0991fff36909cde6fb0" ;;
@@ -53,37 +48,11 @@ case "$QUANT" in
 esac
 QUANT_FILE="Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-$QUANT.gguf"
 
-# ---- checks, before 29 GB of downloads -----------------------------------------------------
+MODEL_FILES=("$MODELS_DIR/qwen4-fable/$QUANT_FILE" "$MODELS_DIR/qwen4-fable/$ENGRAM_FILE")
+# The sampling settings are the model card's, for answers that are reasoned first.
+MODEL_ARGS=(-m "${MODEL_FILES[0]}" --ple "${MODEL_FILES[1]}" --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0)
 
-command -v python3 >/dev/null || die "python3 is needed to join the model's files and is not installed"
-[[ -x "$OLLAMA_BIN" ]] || die "Ollama is not installed yet; run ./setup.sh"
-have="$("$OLLAMA_BIN" --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -n 1)"
-at_least "$OLLAMA_MIN" "$have" || die "Ollama $have is too old for Qwen4; $OLLAMA_MIN or newer is needed"
-export OLLAMA_HOST="$OLLAMA_ADDR"
-curl -s -m 2 "http://$OLLAMA_ADDR/api/version" >/dev/null || die "the Ollama server is not running; start it with ./server start"
-if "$OLLAMA_BIN" show "$MODEL_NAME" >/dev/null 2>&1; then
-  echo "$MODEL_NAME is already in Ollama. To import it again, first run: $OLLAMA_BIN rm $MODEL_NAME"
-  exit 0
-fi
-
-# ---- download ------------------------------------------------------------------------------
-
-fetch "$HF/$MODEL_REPO/resolve/$MODEL_REV/make_ollama.py" "$CACHE/make_ollama.py" "$PAIR_SCRIPT_SHA"
-fetch "$HF/$ENGRAM_REPO/resolve/$ENGRAM_REV/engram/$ENGRAM_FILE" "$CACHE/$ENGRAM_FILE" "$ENGRAM_SHA"
-fetch "$HF/$MODEL_REPO/resolve/$MODEL_REV/$QUANT_FILE" "$CACHE/$QUANT_FILE" "$QUANT_SHA"
-
-# ---- join and import -----------------------------------------------------------------------
-
-# One copy for the joined files and one for Ollama's own store.
-need=$(( 2 * ($(stat -c %s "$CACHE/$QUANT_FILE") + $(stat -c %s "$CACHE/$ENGRAM_FILE")) ))
-free=$(df --output=avail -B1 "$CACHE" | tail -n 1)
-(( free >= need )) || die "the import needs $(( need / 1000000000 )) GB free on disk, $(( free / 1000000000 )) GB is free"
-
-JOINED="$CACHE/joined-$QUANT"
-rm -rf "$JOINED"   # left over from an interrupted run
-python3 -I "$CACHE/make_ollama.py" "$CACHE/$QUANT_FILE" "$CACHE/$ENGRAM_FILE" "$JOINED" >/dev/null
-echo "importing into Ollama as $MODEL_NAME (it copies and hashes the files, which takes a few minutes)"
-( cd "$JOINED" && "$OLLAMA_BIN" create "$MODEL_NAME" -f Modelfile )
-rm -rf "$JOINED"
-if [[ -z "${KEEP_DOWNLOADS:-}" ]]; then rm -f "$CACHE/$QUANT_FILE" "$CACHE/$ENGRAM_FILE"; fi
-echo "$MODEL_NAME ($QUANT) is in Ollama"
+model_fetch() {
+  fetch "$HF/$ENGRAM_REPO/resolve/$ENGRAM_REV/engram/$ENGRAM_FILE" "${MODEL_FILES[1]}" "$ENGRAM_SHA"
+  fetch "$HF/$MODEL_REPO/resolve/$MODEL_REV/$QUANT_FILE" "${MODEL_FILES[0]}" "$QUANT_SHA"
+}
