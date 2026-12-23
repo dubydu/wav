@@ -6,12 +6,27 @@ The chat, the browser page and the API are all [llama](https://llama.app), llama
 command. This project is the model, its settings, and three short scripts that start llama with
 them.
 
-The model is one setting. It starts out as `qwen4-fable`; another model is one command away, see
-[Another model](#another-model).
+The model is one setting. It starts out as `qwen4-fable`, a 35B coding model that fits a 16 GB
+GPU; another model is one command away, see [Another model](#another-model).
+
+What the two models here wrote for the same prompt, running live:
+[dubydu.github.io/llms](https://dubydu.github.io/llms/).
+
+## What you need
+
+- Linux with bash and curl. It was written and tried on Ubuntu.
+- 33.5 GB of disk for the model it starts out with, which is two downloads.
+- A GPU with 16 GB of memory for the speeds quoted here: 55 to 60 tokens a second on an NVIDIA
+  RTX 5060 Ti. With less, llama runs what doesn't fit from system RAM, slower.
+- For the browser chat's [web search and browser](#web-search-and-a-browser): Python 3 with its
+  venv module, Node, and Google Chrome or Chromium from snap. Without them, set `MCP=` in
+  `config.env` and everything else works.
 
 ## Start
 
 ```bash
+git clone https://github.com/dubydu/wav.git
+cd wav
 ./setup.sh    # once: installs llama if it is missing, fetches the model, installs the web helpers
 ./chat        # a conversation in the terminal
 ```
@@ -63,7 +78,7 @@ kept, the reasoning folded away, files to attach, a preview of HTML the model wr
 The page starts on the model from `config.env`. To switch, click the model's name beside the
 message box: the list has every model build that is on disk. Pick one, and llama stops the model
 that is running and then starts that one, so only one model runs at a time. A switch took 7 to
-19 seconds here.
+19 seconds on a 16 GB GPU.
 
 `./chat` and `./web` each load the model, and the GPU holds it once. Close one before you start
 the other.
