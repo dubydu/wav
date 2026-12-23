@@ -148,7 +148,7 @@ MODEL=/path/to/a-model.gguf ./chat                   # or try a model for one ru
 
 | `MODEL` | Meaning |
 |---|---|
-| a name from `models/` | a model with a recipe here, such as `qwen4-fable` |
+| a name from `models/` | a model with a recipe here: `qwen4-fable` or `qwen4` |
 | `user/repo` or `user/repo:quant` | a [Hugging Face repo of GGUF files](https://huggingface.co/models?library=gguf); llama downloads it into the Hugging Face cache (`llama cli -cl` lists what is there) |
 | the full path of a `.gguf` file | that file |
 
@@ -160,6 +160,18 @@ file, or settings of its own, gets a recipe: a file `models/<name>.sh`. `models/
 is one, and its header says what a recipe has to set. That model is two downloads (22.0 GB and
 11.5 GB), which `setup.sh` checks against their checksums and keeps in
 `~/.local/share/wav/models`.
+
+`models/qwen4.sh` is the other: [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) as
+Qwen released it, the model that `qwen4-fable` was fine-tuned from. Its 6-bit build is two
+downloads (29.2 GB and 21.8 GB). It is slower than `qwen4-fable` (46 tokens a second against 60
+on a 16 GB GPU) and reasons much longer before it answers. The recipe's header has the other
+builds and the measurements.
+
+```bash
+MODEL=qwen4 ./setup.sh    # fetch it, and leave the project's model as it is
+MODEL=qwen4 ./chat        # talk to it for one run
+./setup.sh qwen4          # or make it the project's model
+```
 
 ## Settings
 
