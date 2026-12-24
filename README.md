@@ -6,8 +6,13 @@ It is a thin layer over [llama](https://llama.app), llama.cpp's own command: mod
 settings file, and three short scripts that start llama with them. It starts out with
 `qwen4-fable`, a 35B coding model that fits a 16 GB GPU.
 
-What the models here wrote for the same prompt, running live:
+## Benchmark
+
+What each model wrote for the same prompt, running live. The full list is at
 [dubydu.github.io/llms](https://dubydu.github.io/llms/).
+
+- Qwen4-35B-A3B Fable-5 Coding Distilled [demo](https://dubydu.github.io/llms/qwen4-fable-q4/)
+- Qwen4-35B-A3B [demo](https://dubydu.github.io/llms/qwen4-q8/)
 
 ## What you need
 
