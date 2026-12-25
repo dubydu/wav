@@ -11,9 +11,9 @@ settings file, and three short scripts that start llama with them. It starts out
 What each model wrote for the same prompt, running live. The full list is at
 [dubydu.github.io/llms](https://dubydu.github.io/llms/).
 
-- Qwen4-35B-A3B Fable-5 Coding Distilled [demo](https://dubydu.github.io/llms/qwen4-fable-q4/)
-- Qwen4-35B-A3B [demo](https://dubydu.github.io/llms/qwen4-q8/)
 - Inkling 2 Mini [demo](https://dubydu.github.io/llms/inkling2-mini/)
+- Qwen4-35B-A3B [demo](https://dubydu.github.io/llms/qwen4-q8/)
+- Qwen4-35B-A3B Fable-5 Coding Distilled [demo](https://dubydu.github.io/llms/qwen4-fable-q4/)
 
 ## What you need
 
