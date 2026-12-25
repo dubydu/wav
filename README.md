@@ -13,6 +13,7 @@ What each model wrote for the same prompt, running live. The full list is at
 
 - Qwen4-35B-A3B Fable-5 Coding Distilled [demo](https://dubydu.github.io/llms/qwen4-fable-q4/)
 - Qwen4-35B-A3B [demo](https://dubydu.github.io/llms/qwen4-q8/)
+- Inkling 2 Mini [demo](https://dubydu.github.io/llms/inkling2-mini/)
 
 ## What you need
 
@@ -85,6 +86,7 @@ answer, an answer under instructions, and an answer as JSON that follows a schem
 |---|---|---|---|
 | `qwen4-fable` | [Qwen4-35B-A3B Fable-5 Coding Distilled](https://huggingface.co/banyohavlusu23/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF), 4-bit | 33.5 GB | 55 to 60 tokens a second |
 | `qwen4` | [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) as Qwen released it, 6-bit | 51.0 GB | 46 tokens a second, and it reasons much longer |
+| `inkling2-mini` | [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini), Thinking Machines Lab's 26B model for text and pictures, 4-bit | 18.0 GB | 28 tokens a second, or 39 with `CTX=65536` |
 
 ```bash
 ./setup.sh qwen4                                     # fetch it and make it the project's model

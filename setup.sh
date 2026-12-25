@@ -8,8 +8,8 @@
 #   ./setup.sh            the model named in config.env
 #   ./setup.sh <model>    another model, which then becomes the project's model
 #
-# <model> is a name from models/ (qwen4-fable, qwen4), a Hugging Face repo of GGUF files (user/repo or
-# user/repo:quant) or the path of a .gguf file.
+# <model> is a name from models/ (qwen4-fable, qwen4, inkling2-mini), a Hugging Face repo of GGUF
+# files (user/repo or user/repo:quant) or the path of a .gguf file.
 set -euo pipefail
 source "$(dirname "$(readlink -f "$0")")/lib.sh"
 
